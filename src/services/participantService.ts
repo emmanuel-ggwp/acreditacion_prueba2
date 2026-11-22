@@ -1,3 +1,4 @@
+import { centinelaAdminCompanionPatch, centinelaCompanionAnswer, CENTINELA_COMPANION_KEY } from '@/utils/centinelaCompanion';
 
 /**
  * Servicio de participantes (Participant) de un evento.
@@ -101,8 +102,18 @@ export class ParticipantService {
 
     let created = false;
     if (!participant) {
-      participant = await Participant.create({ ...participantData, eventId: event.id, createdBy });
+      participant = await Participant.create({ ...participantData, ...centinelaAdminCompanionPatch(event.id, participantData), eventId: event.id, createdBy });
       created = true;
+    }
+
+    // El alta administrativa puede reutilizar una persona ya existente: sincronizar solo esta pregunta.
+    if (!created && centinelaCompanionAnswer(event.id, participantData.customData) !== null) {
+      const patch = centinelaAdminCompanionPatch(event.id, participantData, participant);
+      const previousAnswer = centinelaCompanionAnswer(event.id, (participant as any).customData);
+      const customData = { ...((participant as any).customData || {}), [CENTINELA_COMPANION_KEY]: participantData.customData[CENTINELA_COMPANION_KEY] };
+      await participant.update({ customData, ...patch });
+      await auditLogService.log({ userId: createdBy, action: 'UPDATE', entity: 'Participant', entityId: participant.id,
+        details: { changes: { acompananteAdulto: { from: previousAnswer, to: centinelaCompanionAnswer(event.id, customData) } } } });
     }
 
     // La asociación tiene alias 'schedules' → mixin addSchedules.
@@ -164,7 +175,7 @@ export class ParticipantService {
             let participant = await Participant.findOne({ where: { eventId, email: participantData.email }, transaction });
 
             if (!participant) {
-                participant = await Participant.create({ ...participantData, eventId, createdBy }, { transaction });
+                participant = await Participant.create({ ...participantData, ...centinelaAdminCompanionPatch(eventId, participantData), eventId, createdBy }, { transaction });
                 results.created++;
             }
 
@@ -594,6 +605,11 @@ export class ParticipantService {
     }
     // Clon profundo: get({plain:true}) queda aliased a los datos vivos y update() lo mutaría.
     const before: any = JSON.parse(JSON.stringify(participant.get({ plain: true })));
+    const companionPatch = centinelaAdminCompanionPatch((participant as any).eventId, rest, participant);
+    if (Object.keys(companionPatch).length) {
+      rest.customData = { ...((participant as any).customData || {}), ...rest.customData };
+      Object.assign(rest, companionPatch);
+    }
     await participant.update(rest);
 
     // Persistir cambios de horarios (la asociación tiene alias 'schedules'). Solo se

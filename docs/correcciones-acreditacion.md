@@ -97,3 +97,9 @@ El servidor permite esa excepción solo cuando el invitado pertenece al mismo ev
 Desmarcar un invitado y corregir la cantidad de invitados usan ahora una transacción gestionada. Las escrituras y las lecturas del titular/invitado/horario necesarias para completar la operación participan en la misma transacción. Un fallo posterior a la escritura, antes del commit, revierte el cambio. La edición de cantidad bloquea la fila para mantener correcto el valor anterior cuando hay ediciones simultáneas. La auditoría conserva su política best-effort y se llama después de confirmar, sin nuevas lecturas críticas posteriores.
 
 No se modificaron el valor inicial del selector de adultos, los estados de horarios ni el manejo de errores de verificación (puntos 1–3 de la revisión). Requiere build y despliegue, sin SQL ni migraciones.
+
+## Centinela: respuesta de adulto desde administración
+
+Al crear o editar desde administración, una respuesta booleana en q_tt2xyrl sincroniza guestCompanion, guestCount (0/1) y guestLoads=0, exclusivamente para Navidad Centinela. Sí habilita un adulto; No retira la declaración sin modificar acreditaciones existentes. Se conserva la pregunta y las demás respuestas. La sincronización valida que no haya otras cantidades numéricas, para no sobrescribir cargas ni conteos ajenos al parche. Una edición que no envía la pregunta no cambia estos campos. También se aplica al alta nueva en lote y al alta individual que reutiliza un participante existente (en esta última solo se actualiza la pregunta del adulto y sus campos derivados).
+
+Para inscritos anteriores están los SQL de docs/sql/centinela/admin, con respaldo, vista previa/aplicación y verificación. Solo se actualizan respuestas Sí pendientes con cantidades seguras; no se crean asistencias ni se alteran invitados con nombre. No se ejecutan automáticamente durante el build.

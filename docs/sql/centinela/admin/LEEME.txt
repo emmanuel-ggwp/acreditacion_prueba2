@@ -1,0 +1,11 @@
+CENTINELA: ADULTO AGREGADO DESDE ADMIN
+
+1. Ejecuta 01_respaldo_y_revision.sql en la consola de solo lectura y guarda el resultado.
+2. Pega 02_sincronizar_si.sql en el EDITOR de base de datos. Usa Vista previa y después Aplicar.
+3. Ejecuta 03_verificar.sql en la consola de lectura. pendientes_seguros debe quedar en 0.
+
+La actualización es exclusiva para Navidad Centinela y respuestas Sí en q_tt2xyrl.
+Solo sincroniza cantidades 0/1 y sin cargas numéricas. Otras cantidades quedan para revisión.
+No crea invitados con nombre ni acreditaciones, ni cambia las cargas o respuestas guardadas.
+Puede ejecutarse antes del nuevo build para arreglar los existentes. El nuevo build permite
+que futuras altas y ediciones administrativas sincronicen la pregunta automáticamente.
