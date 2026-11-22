@@ -75,3 +75,6 @@ planes/resultados/
 !docs/sql/centinela/01_respaldo.sql
 !docs/sql/centinela/02_actualizar_declarados.sql
 !docs/sql/centinela/03_verificar.sql
+!docs/sql/centinela/admin/01_respaldo_y_revision.sql
+!docs/sql/centinela/admin/02_sincronizar_si.sql
+!docs/sql/centinela/admin/03_verificar.sql
