@@ -31,9 +31,9 @@ async function main() {
   await client.query("SET LOCAL statement_timeout = '15s'");
   await client.query(`
     CREATE TEMP TABLE event_schedules(id uuid PRIMARY KEY,event_id uuid,schedule_name text,label text,start_date_time timestamptz) ON COMMIT DROP;
-    CREATE TEMP TABLE participants(id uuid PRIMARY KEY,first_name text,last_name text,document_number text,email text,phone text,company text,position text,numero_sap text,dietary_preference text,dietary_comments text,deleted_at timestamptz,guest_count int DEFAULT 0,guest_loads int DEFAULT 0,guest_companion boolean DEFAULT false,custom_data jsonb) ON COMMIT DROP;
+    CREATE TEMP TABLE participants(id uuid PRIMARY KEY,first_name text,last_name text,document_number text,email text,phone text,company text,position text,numero_sap text,dietary_preference text,dietary_comments text,deleted_at timestamptz,event_id uuid,guest_count int DEFAULT 0,guest_loads int DEFAULT 0,guest_companion boolean DEFAULT false,custom_data jsonb) ON COMMIT DROP;
     CREATE TEMP TABLE participant_schedules(participant_id uuid,schedule_id uuid,created_at timestamptz DEFAULT CURRENT_TIMESTAMP) ON COMMIT DROP;
-    CREATE TEMP TABLE guests(id uuid PRIMARY KEY,participant_id uuid,first_name text,last_name text,guest_type text,deleted_at timestamptz,confirmed boolean DEFAULT true) ON COMMIT DROP;
+    CREATE TEMP TABLE guests(id uuid PRIMARY KEY,participant_id uuid,first_name text,last_name text,guest_type text,relationship text,deleted_at timestamptz,confirmed boolean DEFAULT true) ON COMMIT DROP;
     CREATE TEMP TABLE guest_schedules(guest_id uuid,schedule_id uuid) ON COMMIT DROP;
     CREATE TEMP TABLE accreditations(id uuid PRIMARY KEY,participant_id uuid,guest_id uuid,event_schedule_id uuid,guest_count int DEFAULT 0,check_in_time timestamptz DEFAULT CURRENT_TIMESTAMP) ON COMMIT DROP;
     CREATE TEMP TABLE awards(id uuid,event_id uuid,name text) ON COMMIT DROP;
@@ -91,7 +91,6 @@ async function main() {
   assert.equal(XLSX.utils.sheet_to_json(general.Sheets['Inscritos e ingresos']).length,7);
   console.log('Excel real: resumen y detalle conciliados, cantidades numéricas, filtro de solo acreditados y reporte general verificados.');
   await client.query('ALTER TABLE guests ADD COLUMN document_number text, ADD COLUMN age int, ADD COLUMN dietary_preference text');
-  await client.query('ALTER TABLE participants ADD COLUMN event_id uuid');
   await client.query('INSERT INTO participants(id,first_name) VALUES($1,$2)',[id(6),'Titular sin fecha']);
   await client.query('UPDATE participants SET event_id = $1',[E]);
   await client.query('INSERT INTO guests(id,participant_id,first_name,last_name) VALUES($1,$2,$3,$4)',[id(16),id(6),'Precargado','Sin fecha']);
@@ -129,6 +128,46 @@ async function main() {
   const nativeCounts=(await client.query(eventGuests.EVENT_GUEST_COUNTS_SQL.replace(/:eventIds\b/g,'$1'),[E])).rows;
   assert.equal(nativeCounts[0].registeredGuests,9);
   console.log('Acompañante nativo por fecha: Sí/No separados y conteos conciliados; asistencia histórica conservada.');
+  // Reproduce el caso reportado: 234 titulares, 518 invitados con nombre,
+  // 155 numéricos, incluidos 57 cónyuges ya seleccionados y 31 precargados sin selección.
+  const CE = 'd2da5e1c-affb-4418-8569-e32b16e56deb', CD = id(900);
+  await client.query('INSERT INTO event_schedules VALUES($1,$2,$3,NULL,$4)',[CD,CE,'La Serena','2026-12-03T14:00:00Z']);
+  for (let n=0;n<234;n++) {
+    const pid=id(1000+n);
+    await client.query('INSERT INTO participants(id,event_id,first_name,guest_count,guest_loads,guest_companion,custom_data) VALUES($1,$2,$3,$4,1,$5,$6)',[pid,CE,'Centinela '+n,n<155?1:0,n<155,JSON.stringify({q_tt2xyrl:{enabled:n<94}})]);
+    await client.query('INSERT INTO participant_schedules(participant_id,schedule_id) VALUES($1,$2)',[pid,CD]);
+  }
+  for (let n=0;n<57;n++) await client.query('INSERT INTO guests(id,participant_id,first_name,guest_type,confirmed) VALUES($1,$2,$3,$4,true)',[id(2000+n),id(1094+n),'Pareja '+n,n%2?'Conyuge':'Convivient']);
+  for (let n=0;n<461;n++) await client.query('INSERT INTO guests(id,participant_id,first_name,guest_type,confirmed) VALUES($1,$2,$3,$4,true)',[id(3000+n),id(1000),'Carga '+n,'Hijo']);
+  for (let n=0;n<31;n++) await client.query('INSERT INTO guests(id,participant_id,first_name,guest_type,confirmed) VALUES($1,$2,$3,$4,false)',[id(4000+n),id(1000),'Sin seleccionar '+n,'Hijo']);
+  const centinelaRows=(await client.query(helpers.ATTENDANCE_REPORT_SQL.replace(/:eventId\b/g,'$1'),[CE])).rows;
+  const centinelaSummary=helpers.attendanceSummary(centinelaRows).at(-1);
+  assert.equal(centinelaSummary['Titulares inscritos'],234);
+  assert.equal(centinelaSummary['Invitados inscritos'],616);
+  assert.equal(centinelaRows.reduce((n,r)=>n+r.namedRegistered,0),518);
+  assert.equal(centinelaRows.reduce((n,r)=>n+r.numericRegistered,0),98);
+  const centinelaCounts=(await client.query(eventGuests.EVENT_GUEST_COUNTS_SQL.replace(/:eventIds\b/g,'$1'),[CE])).rows;
+  assert.equal(centinelaCounts[0].registeredGuests,616);
+  const saved=(await client.query('SELECT sum(guest_count) AS adults,sum(guest_loads) AS loads FROM participants WHERE event_id=$1',[CE])).rows[0];
+  assert.equal(Number(saved.adults),155); assert.equal(Number(saved.loads),234);
+  // Selección explícita en otra fecha, borrado lógico y acreditación histórica.
+  const CD2=id(901);
+  await client.query('INSERT INTO event_schedules VALUES($1,$2,$3,NULL,$4)',[CD2,CE,'Otra fecha','2026-12-04T14:00:00Z']);
+  await client.query('INSERT INTO participant_schedules(participant_id,schedule_id) VALUES($1,$2)',[id(1094),CD2]);
+  await client.query('INSERT INTO guest_schedules VALUES($1,$2)',[id(2000),CD]);
+  await client.query('UPDATE guests SET confirmed=false WHERE id=$1',[id(2000)]);
+  await client.query('INSERT INTO accreditations(id,participant_id,event_schedule_id,guest_count) VALUES($1,$2,$3,1)',[id(5000),id(1094),CD]);
+  const byDate=async()=> (await client.query(helpers.ATTENDANCE_REPORT_SQL.replace(/:eventId\b/g,'$1'),[CE])).rows.filter(r=>r.participantId===id(1094));
+  let spouseDates=await byDate();
+  assert.equal(spouseDates.find(r=>r.scheduleId===CD).numericRegistered,0);
+  assert.equal(spouseDates.find(r=>r.scheduleId===CD).companionDeclared,true);
+  assert.equal(spouseDates.find(r=>r.scheduleId===CD).numericAccredited,1);
+  assert.equal(spouseDates.find(r=>r.scheduleId===CD2).numericRegistered,1);
+  await client.query('UPDATE guests SET deleted_at=CURRENT_TIMESTAMP WHERE id=$1',[id(2000)]);
+  spouseDates=await byDate();
+  assert.equal(spouseDates.find(r=>r.scheduleId===CD).numericRegistered,1);
+  assert.equal(spouseDates.find(r=>r.scheduleId===CD).numericAccredited,1);
+  console.log('Centinela reproducido: 234 titulares, 518 con nombre + 98 numéricos = 616 invitados; 57 duplicados excluidos, 31 precargados fuera, cuatro declaraciones sin cónyuge conservadas. Sin modificar declaraciones ni ingresos.');
   console.log('PostgreSQL real: tarjetas de evento concilian invitados registrados y acreditados, incluidos numéricos, fechas múltiples e ingresos históricos.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;}).finally(async()=>{await client.query('ROLLBACK').catch(()=>{});await client.end();});

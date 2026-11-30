@@ -1,3 +1,4 @@
+import { guestRegistrationSchedules, numericGuestsForDate } from './adultCompanion';
 import * as XLSX from 'xlsx';
 import apiClient from './apiClient';
 import { dietaryFull, dietaryLabel } from './dietary';
@@ -15,16 +16,8 @@ const guestTypeLabel = (t?: string) =>
 // Etiqueta de una fecha del evento: "Nombre de la fecha (dd-mm-aaaa)".
 const scheduleLabel = (s: any) => `${s.label || s.scheduleName} (${fmtDate(s.startDateTime)})`;
 
-/**
- * Fechas elegidas de un invitado. Con "invitados por fecha" cada invitado puede ir a
- * fechas distintas (Guest.schedules). Si el invitado no está ligado a ninguna fecha
- * concreta (cargas antiguas / agregado sin fecha), va a todas las del participante:
- * en ese caso se muestran las del participante, que es donde efectivamente asiste.
- */
-const guestFechas = (g: any, p: any) => {
-  const gs = Array.isArray(g.schedules) && g.schedules.length ? g.schedules : (p.schedules || []);
-  return gs.map(scheduleLabel).join(' ; ');
-};
+/** Las cargas sin seleccionar se conservan en el padrón, sin fechas inscritas. */
+const guestFechas = (g: any, p: any) => guestRegistrationSchedules(g, p).map(scheduleLabel).join(' ; ');
 
 /**
  * Descarga un Excel (.xlsx) con los participantes del evento + sus invitados + fechas.
@@ -68,6 +61,7 @@ export async function exportParticipantsToExcel(eventId: string, eventName: stri
       guestCols[`Invitado ${i + 1}`] = g ? `${g.firstName} ${g.lastName || ''}`.trim() : '';
       guestCols[`Dieta invitado ${i + 1}`] = g ? dietaryLabel(g.dietaryPreference) : '';
       guestCols[`Fecha invitado ${i + 1}`] = g ? guestFechas(g, p) : '';
+      guestCols[`Estado inscripción invitado ${i + 1}`] = g ? (guestRegistrationSchedules(g, p).length ? 'Inscrito' : 'Sin inscripción') : '';
       // El check-in del invitado es independiente del titular y de la fecha elegida.
       guestCols[`Acreditado invitado ${i + 1}`] = g ? (g.isAccredited ? 'Sí' : 'No') : '';
       guestCols[`Fecha y hora de acreditación invitado ${i + 1}`] = g ? fmtDateTime(g.accreditedAt) : '';
@@ -90,7 +84,10 @@ export async function exportParticipantsToExcel(eventId: string, eventName: stri
       'Requerimiento alimentario': dietaryFull(p.dietaryPreference, p.dietaryComments),
       'Premiado': p.isAwarded ? 'Sí' : 'No',
       'Motivo premio': p.awardReason || '',
-      'Cant. invitados': guests.length + (Number(p.guestCount) || 0),
+      'Invitados inscritos (suma de fechas)': guests.reduce((n: number, g: any) => n + guestRegistrationSchedules(g, p).length, 0) +
+        schedules.reduce((n: number, s: any) => n + numericGuestsForDate({ ...p, eventId: p.eventId || eventId }, s.id), 0),
+      'Invitados numéricos declarados en ficha': Number(p.guestCount) || 0,
+      'Invitados precargados sin inscripción': guests.filter((g: any) => guestRegistrationSchedules(g, p).length === 0).length,
       'Invitados acreditados (suma de fechas)': Number(p.accreditedGuestCount) || 0,
       'Acompañante': p.guestCompanion ? 'Sí' : (Number(p.guestLoads) > 0 ? 'No' : ''),
       'Cargas': Number(p.guestLoads) > 0 ? p.guestLoads : '',
@@ -118,13 +115,42 @@ export async function exportParticipantsToExcel(eventId: string, eventName: stri
         'Hora de acreditación': fmtDateTime(g.accreditedAt),
         'Requerimiento alimentario': dietaryLabel(g.dietaryPreference),
         'Fecha': guestFechas(g, p),
+        'Estado inscripción': guestRegistrationSchedules(g, p).length ? 'Inscrito' : 'Sin inscripción',
       });
     });
   });
 
+  // Cada fecha cuenta titulares y solo invitados seleccionados; el adulto sin nombre
+  // se incluye en el resumen, sin inventarle una identidad en la hoja Invitados.
+  const summary = new Map<string, any>();
+  const ensureDate = (date: any) => {
+    if (!summary.has(date.id)) summary.set(date.id, {
+      'Fecha': scheduleLabel(date), 'Participantes inscritos': 0,
+      'Invitados con nombre inscritos': 0, 'Invitados numéricos inscritos': 0,
+      'Total invitados inscritos': 0, 'Total personas inscritas': 0, 'ID fecha': date.id,
+    });
+    return summary.get(date.id);
+  };
+  for (const p of participants) {
+    for (const date of p.schedules || []) {
+      const row = ensureDate(date);
+      row['Participantes inscritos']++;
+      row['Invitados numéricos inscritos'] += numericGuestsForDate({ ...p, eventId: p.eventId || eventId }, date.id);
+    }
+    for (const guest of p.guests || []) {
+      for (const date of guestRegistrationSchedules(guest, p)) ensureDate(date)['Invitados con nombre inscritos']++;
+    }
+  }
+  const summaryRows = Array.from(summary.values()).map(row => {
+    row['Total invitados inscritos'] = row['Invitados con nombre inscritos'] + row['Invitados numéricos inscritos'];
+    row['Total personas inscritas'] = row['Participantes inscritos'] + row['Total invitados inscritos'];
+    return row;
+  });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(partRows.length ? partRows : [{ 'Sin participantes': '' }]), 'Participantes');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(guestRows.length ? guestRows : [{ 'Sin invitados': '' }]), 'Invitados');
+
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows.length ? summaryRows : [{ 'Sin inscripciones': '' }]), 'Resumen por fecha');
 
   const safe = (eventName || 'evento').replace(/[^a-z0-9áéíóúñ ]/gi, '').trim().replace(/\s+/g, '_') || 'evento';
   // Descarga con Blob + enlace (método confiable en todos los navegadores). Antes se usaba

@@ -107,3 +107,9 @@ Para inscritos anteriores están los SQL de docs/sql/centinela/admin, con respal
 ## Centinela: conservar el campo de cargas numéricas
 
 La declaración de adulto no exige guestLoads=0. Si la pregunta es Sí, guestCompanion=true y guestCount=1, se muestra el selector del adulto conservando guestLoads y las cargas con nombre. La sincronización administrativa y las consultas ya no ponen guestLoads a cero. La primera inscripción pública también conserva ese valor para el parche. El contador del bloque de acompañante continúa siendo exclusivamente 0/1; las cargas con nombre se marcan por separado. Esta regla sustituye la condición anterior de exigir cargas numéricas en cero.
+
+## Centinela: conciliar inscritos del Excel y la web
+
+El conteo numérico por fecha descuenta un adulto en Centinela cuando ya existe un cónyuge o conviviente seleccionado en esa fecha (tipo o parentesco). Respeta enlaces explícitos y el legado confirmado sin enlaces. Los demás eventos conservan su regla; los adultos sin cónyuge seleccionado permanecen declarados aunque la pregunta sea No. No modifica guestCount, guestLoads, respuestas ni acreditaciones históricas.
+
+El Excel de Participantes conserva el padrón completo, identifica invitados sin inscripción y deja sus fechas vacías. Agrega Resumen por fecha con titulares, invitados con nombre, numéricos sin duplicar al cónyuge y totales comparables con la web. La columna Invitados inscritos (suma de fechas) usa el mismo criterio que Resumen por fecha y los totales del evento en la web. Requiere build y despliegue, sin UPDATE ni migraciones.

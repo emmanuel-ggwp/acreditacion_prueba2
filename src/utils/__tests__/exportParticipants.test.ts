@@ -40,6 +40,7 @@ describe('exportParticipantsToExcel: acreditación individual de invitados', () 
     return {
       participants: XLSX.utils.sheet_to_json<any>(workbook.Sheets.Participantes, { defval: '' }),
       guests: XLSX.utils.sheet_to_json<any>(workbook.Sheets.Invitados, { defval: '' }),
+      summary: XLSX.utils.sheet_to_json<any>(workbook.Sheets['Resumen por fecha'], { defval: '' }),
     };
   };
 
@@ -49,8 +50,8 @@ describe('exportParticipantsToExcel: acreditación individual de invitados', () 
       firstName: 'Titular', lastName: 'Uno', isAccredited: true, accreditedAt: '2026-10-26T22:00:00Z',
       schedules: [{ scheduleName: 'Gala', startDateTime: '2026-10-26T20:00:00Z' }],
       guests: [
-        { firstName: 'Acompañante', guestType: 'ACOMPANANTE', isAccredited: true, accreditedAt: checkedIn },
-        { firstName: 'Carga', guestType: 'CARGA', isAccredited: false, accreditedAt: null },
+        { firstName: 'Acompañante', confirmed: true, guestType: 'ACOMPANANTE', isAccredited: true, accreditedAt: checkedIn },
+        { firstName: 'Carga', confirmed: true, guestType: 'CARGA', isAccredited: false, accreditedAt: null },
       ],
     }]);
     const row = result.participants[0];
@@ -60,7 +61,7 @@ describe('exportParticipantsToExcel: acreditación individual de invitados', () 
     expect(row['Acreditado invitado 2']).toBe('No');
     expect(row['Fecha y hora de acreditación invitado 2']).toBe('');
     expect(row['Fecha invitado 1']).toContain('Gala');
-    expect(row['Cant. invitados']).toBe(2);
+    expect(row['Invitados inscritos (suma de fechas)']).toBe(2);
     expect(result.guests[0]['Tipo']).toBe('Acompañante');
     expect(result.guests[0]['Hora de acreditación']).toBe(row['Fecha y hora de acreditación invitado 1']);
     expect(result.guests[1]['Acreditado']).toBe('No');
@@ -85,7 +86,8 @@ describe('exportParticipantsToExcel: acreditación individual de invitados', () 
       { firstName: 'Sin acreditar', guestCount: 7, guestLoads: 7, accreditedGuestCount: 0, guests: [] },
     ]);
     expect(result.participants[0]['Invitados acreditados (suma de fechas)']).toBe(5);
-    expect(result.participants[0]['Cant. invitados']).toBe(4);
+    expect(result.participants[0]['Invitados inscritos (suma de fechas)']).toBe(0);
+    expect(result.participants[0]['Invitados numéricos declarados en ficha']).toBe(4);
     expect(result.participants[0]['Cargas']).toBe(4);
     expect(result.participants[1]['Invitados acreditados (suma de fechas)']).toBe(3);
     expect(result.participants[2]['Invitados acreditados (suma de fechas)']).toBe(0);
@@ -128,6 +130,35 @@ describe('exportParticipantsToExcel: acreditación individual de invitados', () 
     expect(result.participants[0]['Fecha y hora entrega tickets']).toBe(formatDateTimeCL(deliveredAt));
     expect(result.participants[0]['ID usuario entrega tickets']).toBe('u1');
     expect(result.participants[0]['Acreditado']).toBe('Sí');
+  });
+
+  it('concilia Centinela por fecha sin duplicar cónyuges ni inscribir precargados', async () => {
+    const dates = [{ id: 'a', scheduleName: 'La Serena', startDateTime: '2026-12-03T14:00:00Z' }, { id: 'b', scheduleName: 'Otra fecha' }];
+    const person = { eventId: 'd2da5e1c-affb-4418-8569-e32b16e56deb', firstName: 'Titular', guestCount: 1, guestLoads: 1, guestCompanion: true,
+      schedules: dates, guests: [
+        { firstName: 'Pareja', guestType: 'Convivient', schedules: [dates[0]] },
+        { firstName: 'Hija', guestType: 'Hijo', confirmed: true },
+        { firstName: 'No seleccionada', guestType: 'Hijo', confirmed: false },
+      ] };
+    const result = await exportRows([person]);
+    expect(result.summary.map(r => [r['Participantes inscritos'], r['Invitados con nombre inscritos'], r['Invitados numéricos inscritos'], r['Total invitados inscritos']])).toEqual([[1,2,0,2],[1,1,1,2]]);
+    expect(result.guests[2]['Fecha']).toBe('');
+    expect(result.guests[2]['Estado inscripción']).toBe('Sin inscripción');
+    expect(result.participants[0]['Cargas']).toBe(1);
+    expect(person.guestCount).toBe(1); expect(person.guestLoads).toBe(1);
+  });
+
+  it('reproduce el Excel de La Serena: 234 titulares y 616 invitados inscritos', async () => {
+    const date={id:'serena',scheduleName:'La Serena',startDateTime:'2026-12-03T14:00:00Z'};
+    const people=Array.from({length:234},(_,n)=>({eventId:'d2da5e1c-affb-4418-8569-e32b16e56deb',firstName:'Titular '+n,guestCount:n<155?1:0,guestLoads:1,guestCompanion:n<155,customData:{q_tt2xyrl:{enabled:n<94}},schedules:[date],guests:[] as any[]}));
+    for(let n=0;n<57;n++) people[94+n].guests.push({firstName:'Pareja '+n,guestType:n%2?'Conyuge':'Convivient',confirmed:true});
+    for(let n=0;n<461;n++) people[0].guests.push({firstName:'Hijo '+n,guestType:'Hijo',confirmed:true});
+    for(let n=0;n<31;n++) people[0].guests.push({firstName:'Sin seleccionar '+n,guestType:'Hijo',confirmed:false});
+    const result=await exportRows(people);
+    expect(result.summary[0]).toMatchObject({'Participantes inscritos':234,'Invitados con nombre inscritos':518,'Invitados numéricos inscritos':98,'Total invitados inscritos':616,'Total personas inscritas':850});
+    expect(result.guests.filter(g=>g['Estado inscripción']==='Sin inscripción')).toHaveLength(31);
+    expect(result.participants.reduce((n,p)=>n+p['Invitados inscritos (suma de fechas)'],0)).toBe(616);
+    expect(people.reduce((n,p)=>n+p.guestCount,0)).toBe(155);
   });
 
   it('conserva las hojas vacías cuando no hay participantes', async () => {
