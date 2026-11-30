@@ -26,6 +26,12 @@ describe('Centinela: pregunta del adulto desde administración',()=>{
   await service.createParticipant({eventId:E,allowedGuests:0,scheduleIds:[],firstName:'Nombre nuevo no aplicado',lastName:'Prueba',customData:data(true)},USER);
   expect(Participant.create).not.toHaveBeenCalled();expect(person.firstName).toBe('Persona');expect(person.customData.otra.value).toBe('Bus Norte');expect(person.guestCount).toBe(1);
  });
+ test('conserva guest_loads=1 y habilita al adulto sin tocar la carga con nombre',async()=>{
+  person.guestLoads=1;person.guestCount=1;
+  await service.updateParticipant(PID,{customData:data(true)},USER);
+  expect(person.guestLoads).toBe(1);expect(person.guestCount).toBe(1);expect(person.guestCompanion).toBe(true);
+  expect(Guest.update).not.toHaveBeenCalled();expect(Accreditation.update).not.toHaveBeenCalled();
+ });
  test('una edición sin esta pregunta no cambia las declaraciones',async()=>{
   await service.updateParticipant(PID,{firstName:'Otro nombre'},USER);
   expect(person.update).toHaveBeenCalledWith({firstName:'Otro nombre'});

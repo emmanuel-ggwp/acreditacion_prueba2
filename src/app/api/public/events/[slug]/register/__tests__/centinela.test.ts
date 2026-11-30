@@ -51,7 +51,7 @@ describe('Centinela: pregunta de acompañante y registro público', () => {
   });
   test('inscripción por RUT guarda la respuesta y el adulto sin crear invitados ficticios', async () => {
     event.registrationConfig.mode = 'rut';
-    person = { id: PID, customData: {}, guestCount: 0, guestCompanion: false, guestLoads: 0, allowedGuests: 0,
+    person = { id: PID, customData: {}, guestCount: 0, guestCompanion: false, guestLoads: 1, allowedGuests: 0,
       getSchedules: jest.fn().mockResolvedValue([]), addSchedules: jest.fn(),
       update: jest.fn().mockImplementation(async (patch: any) => { Object.assign(person, patch); return person; }),
     };
@@ -60,6 +60,7 @@ describe('Centinela: pregunta de acompañante y registro público', () => {
     expect(response.status).toBe(201);
     expect(person.guestCount).toBe(1);
     expect(person.guestCompanion).toBe(true);
+    expect(person.guestLoads).toBe(1);
     expect(Guest.create).not.toHaveBeenCalled();
   });
   test('un inscrito que agrega fecha conserva su respuesta y conteos anteriores', async () => {

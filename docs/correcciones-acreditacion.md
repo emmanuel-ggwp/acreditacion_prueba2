@@ -100,6 +100,10 @@ No se modificaron el valor inicial del selector de adultos, los estados de horar
 
 ## Centinela: respuesta de adulto desde administración
 
-Al crear o editar desde administración, una respuesta booleana en q_tt2xyrl sincroniza guestCompanion, guestCount (0/1) y guestLoads=0, exclusivamente para Navidad Centinela. Sí habilita un adulto; No retira la declaración sin modificar acreditaciones existentes. Se conserva la pregunta y las demás respuestas. La sincronización valida que no haya otras cantidades numéricas, para no sobrescribir cargas ni conteos ajenos al parche. Una edición que no envía la pregunta no cambia estos campos. También se aplica al alta nueva en lote y al alta individual que reutiliza un participante existente (en esta última solo se actualiza la pregunta del adulto y sus campos derivados).
+Al crear o editar desde administración, una respuesta booleana en q_tt2xyrl sincroniza guestCompanion y guestCount (0/1), conservando guestLoads, exclusivamente para Navidad Centinela. Sí habilita un adulto; No retira la declaración sin modificar acreditaciones existentes. Se conserva la pregunta y las demás respuestas. La sincronización valida que guestCount sea 0 o 1, para no sobrescribir otros conteos. Una edición que no envía la pregunta no cambia estos campos. También se aplica al alta nueva en lote y al alta individual que reutiliza un participante existente (en esta última solo se actualiza la pregunta del adulto y sus campos derivados).
 
 Para inscritos anteriores están los SQL de docs/sql/centinela/admin, con respaldo, vista previa/aplicación y verificación. Solo se actualizan respuestas Sí pendientes con cantidades seguras; no se crean asistencias ni se alteran invitados con nombre. No se ejecutan automáticamente durante el build.
+
+## Centinela: conservar el campo de cargas numéricas
+
+La declaración de adulto no exige guestLoads=0. Si la pregunta es Sí, guestCompanion=true y guestCount=1, se muestra el selector del adulto conservando guestLoads y las cargas con nombre. La sincronización administrativa y las consultas ya no ponen guestLoads a cero. La primera inscripción pública también conserva ese valor para el parche. El contador del bloque de acompañante continúa siendo exclusivamente 0/1; las cargas con nombre se marcan por separado. Esta regla sustituye la condición anterior de exigir cargas numéricas en cero.

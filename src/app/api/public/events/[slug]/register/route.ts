@@ -427,6 +427,7 @@ export async function POST(
       if (guestMode === 'named') {
         const companionAnswer = centinelaCompanionAnswer(event.id, participant.customData);
         if (companionAnswer !== null) {
+          clamped.guestLoads = Number((participant as any).guestLoads) || 0;
           clamped.guestCompanion = companionAnswer;
           clamped.guestCount = companionAnswer ? 1 : 0;
         }

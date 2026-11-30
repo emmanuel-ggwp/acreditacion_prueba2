@@ -5,7 +5,7 @@ CENTINELA: ADULTO AGREGADO DESDE ADMIN
 3. Ejecuta 03_verificar.sql en la consola de lectura. pendientes_seguros debe quedar en 0.
 
 La actualización es exclusiva para Navidad Centinela y respuestas Sí en q_tt2xyrl.
-Solo sincroniza cantidades 0/1 y sin cargas numéricas. Otras cantidades quedan para revisión.
+Solo sincroniza cantidades 0/1 conservando las cargas numéricas. Otras cantidades quedan para revisión.
 No crea invitados con nombre ni acreditaciones, ni cambia las cargas o respuestas guardadas.
 Puede ejecutarse antes del nuevo build para arreglar los existentes. El nuevo build permite
 que futuras altas y ediciones administrativas sincronicen la pregunta automáticamente.

@@ -39,6 +39,13 @@ describe('Acreditación de Centinela: cargas y adulto juntos', () => {
     expect(text(tree)).toContain('¿Llegó el acompañante adulto? (0 o 1)');
     expect(nodes(tree).find(n => n.type === 'input' && n.props.type === 'number').props.max).toBe(1);
   });
+  test('conserva una carga numérica y muestra el adulto junto a la hija con nombre',()=>{
+    person.guestLoads=1;
+    expect(text(render())).toContain('¿Llegó el acompañante adulto?');
+    expect(text(render())).toContain('Carga Prueba');
+    expect(nodes(render()).find(n=>n.type==='input'&&n.props.type==='number').props.max).toBe(1);
+    expect(person.guestLoads).toBe(1);
+  });
   test('si respondió No, mantiene la carga sin inventar un adulto', () => {
     person.customData[CENTINELA_COMPANION_KEY].enabled = false;
     person.guestCompanion = false; person.guestCount = 0;

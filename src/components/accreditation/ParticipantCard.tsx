@@ -131,7 +131,7 @@ const ParticipantCard: React.FC<ParticipantCardProps> = ({ person, type, schedul
   const declaredGuestCount = nativeAdult !== null ? (nativeAdult ? 1 : 0) : isParticipant ? (Number((participant as any)?.guestCount) || 0) : 0;
   const hasAdultCompanion = isParticipant && (nativeAdult === true || hasCentinelaAdultCompanion(participant));
   const hasNumericGuests = isParticipant && (namedGuests.length === 0 || hasAdultCompanion) && (declaredGuestCount > 0 || gCompanion || gLoads > 0);
-  const companionSummary = gCompanion || gLoads > 0
+  const companionSummary = hasAdultCompanion ? '1 acompañante adulto' : gCompanion || gLoads > 0
     ? `${gCompanion ? '1 acompañante' : 'Sin acompañante'}${gLoads > 0 ? ` + ${gLoads} carga${gLoads === 1 ? '' : 's'}` : ''}`
     : '';
 

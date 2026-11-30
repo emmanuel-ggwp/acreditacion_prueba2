@@ -13,8 +13,7 @@ export function centinelaCompanionAnswer(eventId: unknown, customData: any): boo
 /** Solo habilitar la combinación con cargas cuando los datos ya fueron sincronizados. */
 export function hasCentinelaAdultCompanion(participant: any): boolean {
   return centinelaCompanionAnswer(participant?.eventId, participant?.customData) === true &&
-    participant?.guestCompanion === true && Number(participant?.guestCount) === 1 &&
-    (Number(participant?.guestLoads) || 0) === 0;
+    participant?.guestCompanion === true && Number(participant?.guestCount) === 1;
 }
 
 /** En el admin, la pregunta estable es la fuente de la declaración del adulto. */
@@ -22,9 +21,8 @@ export function centinelaAdminCompanionPatch(eventId: unknown, incoming: any, st
   const answer = centinelaCompanionAnswer(eventId, incoming?.customData);
   if (answer === null) return {};
   const count = Number(incoming?.guestCount ?? stored?.guestCount ?? 0);
-  const loads = Number(incoming?.guestLoads ?? stored?.guestLoads ?? 0);
-  if (loads !== 0 || ![0, 1].includes(count)) {
-    throw new ValidationError('Este registro tiene otras cantidades numéricas de invitados o cargas. Revísalas antes de sincronizar el acompañante adulto de Centinela.');
+  if (![0, 1].includes(count)) {
+    throw new ValidationError('Este registro tiene otra cantidad numérica de invitados. Revísalas antes de sincronizar el acompañante adulto de Centinela.');
   }
-  return { guestCompanion: answer, guestCount: answer ? 1 : 0, guestLoads: 0 };
+  return { guestCompanion: answer, guestCount: answer ? 1 : 0 };
 }
