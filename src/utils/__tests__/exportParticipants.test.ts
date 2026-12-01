@@ -50,12 +50,15 @@ describe('exportParticipantsToExcel: acreditación individual de invitados', () 
       firstName: 'Titular', lastName: 'Uno', isAccredited: true, accreditedAt: '2026-10-26T22:00:00Z',
       schedules: [{ scheduleName: 'Gala', startDateTime: '2026-10-26T20:00:00Z' }],
       guests: [
-        { firstName: 'Acompañante', confirmed: true, guestType: 'ACOMPANANTE', isAccredited: true, accreditedAt: checkedIn },
-        { firstName: 'Carga', confirmed: true, guestType: 'CARGA', isAccredited: false, accreditedAt: null },
+        { firstName: 'Acompañante', confirmed: true, guestType: 'ACOMPANANTE', age: 35, isAccredited: true, accreditedAt: checkedIn },
+        { firstName: 'Carga', confirmed: true, guestType: 'CARGA', age: 0, isAccredited: false, accreditedAt: null },
       ],
     }]);
     const row = result.participants[0];
     expect(row['Acreditado invitado 1']).toBe('Sí');
+    expect(row['Edad invitado 1']).toBe(35);
+    expect(row['Edad invitado 2']).toBe(0);
+    expect(result.guests.map(g => g.Edad)).toEqual([35, 0]);
     expect(row['Fecha y hora de acreditación invitado 1']).toBe(formatDateTimeCL(checkedIn));
     expect(row['Fecha y hora de acreditación invitado 1']).not.toBe(row['Hora de acreditación']);
     expect(row['Acreditado invitado 2']).toBe('No');
@@ -76,6 +79,8 @@ describe('exportParticipantsToExcel: acreditación individual de invitados', () 
     expect(result.participants[0]['Fecha y hora de acreditación invitado 1']).toBe('');
     expect(result.participants[1]['Acompañante']).toBe('Sí');
     expect(result.participants[1]['Acreditado invitado 1']).toBe('');
+    expect(result.participants[1]['Edad invitado 1']).toBe('');
+    expect(result.guests[0].Edad).toBe('');
     expect(result.participants[1]['Fecha y hora de acreditación invitado 1']).toBe('');
   });
 

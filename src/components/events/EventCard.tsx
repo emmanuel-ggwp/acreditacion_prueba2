@@ -85,21 +85,18 @@ const EventCard: React.FC<EventCardProps> = ({ event }) => {
 
   return (
     <div className="group bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition-all duration-300 flex flex-col h-full">
-      <div className="p-6 flex-grow">
-        <div className="flex justify-between items-start mb-4">
-          <div className="flex-1 min-w-0 pr-4">
-            <div className="mb-2 flex flex-wrap items-center gap-2">
+      <div className="min-w-0 p-4 sm:p-6 flex-grow">
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <EventStatusBadge startDate={startDate} endDate={endDate} />
               <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${stateBadge.cls}`}>
                 {stateBadge.text}
               </span>
             </div>
-            <h3 title={event.name} className="text-lg font-bold text-gray-900 line-clamp-3 break-words group-hover:text-indigo-600 transition-colors">
-              {event.name}
-            </h3>
           </div>
           <RoleGuard allowedRoles={[ROLES.ADMIN]}>
-            <div className="flex items-center space-x-1">
+            <div className="ml-auto flex max-w-full flex-wrap items-center gap-1 max-sm:[&>a]:min-h-11 max-sm:[&>a]:min-w-11 max-sm:[&>a]:grid max-sm:[&>a]:place-items-center max-sm:[&>span>button]:min-h-11 max-sm:[&>span>button]:min-w-11 max-sm:[&>div>button]:min-h-11 max-sm:[&>div>button]:min-w-11">
               <Link
                 href={`/events/${event.id}`}
                 title="Editar / ver detalles del evento"
@@ -128,7 +125,7 @@ const EventCard: React.FC<EventCardProps> = ({ event }) => {
                   <>
                     {/* Overlay para cerrar al hacer clic fuera */}
                     <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-                    <div className="absolute right-0 mt-1 w-56 rounded-lg bg-white shadow-lg ring-1 ring-black/5 z-20 py-1 text-sm">
+                    <div className="absolute right-0 mt-1 w-56 max-w-[calc(100vw-4rem)] rounded-lg bg-white shadow-lg ring-1 ring-black/5 z-20 py-1 text-sm">
                       <Link href={`/events/${event.id}`}>
                         <button className="w-full flex items-center gap-2 px-3 py-2 text-gray-700 hover:bg-gray-50">
                           <Edit size={15} /> Editar
@@ -186,6 +183,10 @@ const EventCard: React.FC<EventCardProps> = ({ event }) => {
           </RoleGuard>
         </div>
 
+        <h3 className="mb-4 text-lg font-bold text-gray-900 break-words group-hover:text-indigo-600 transition-colors">
+          {event.name}
+        </h3>
+
         <p className="text-gray-500 text-sm mb-6 line-clamp-2 h-10">{event.description}</p>
 
         <div className="space-y-3 text-sm text-gray-600 mb-6">
@@ -199,22 +200,22 @@ const EventCard: React.FC<EventCardProps> = ({ event }) => {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 py-4 border-t border-gray-100 bg-gray-50/50 -mx-6 px-6">
+        <div className="grid grid-cols-3 gap-2 py-4 border-t border-gray-100 bg-gray-50/50 -mx-4 px-4 sm:-mx-6 sm:px-6">
           <div className="text-center">
             <p className="font-semibold text-gray-900">{(event.participantCount || 0) + registeredGuests}</p>
-            <p className="text-xs text-gray-500 font-medium uppercase tracking-wide mt-0.5">Inscritos</p>
+            <p className="text-xs text-gray-500 font-medium break-words mt-0.5">Inscritos</p>
             <p className="text-[10px] text-gray-500 mt-1">{event.participantCount || 0} titulares · {registeredGuests} invitados</p>
           </div>
           <div className="text-center border-l border-gray-200">
             <p className="font-semibold text-indigo-600">{(event.accreditedCount || 0) + accreditedGuests}</p>
-            <p className="text-xs text-gray-500 font-medium uppercase tracking-wide mt-0.5">Acreditados</p>
+            <p className="text-xs text-gray-500 font-medium break-words mt-0.5">Acreditados</p>
             <p className="text-[10px] text-gray-500 mt-1">{event.accreditedCount || 0} titulares · {accreditedGuests} invitados</p>
           </div>
           <div className="text-center border-l border-gray-200">
             <p className="font-semibold text-gray-900">
               {Number(event.maxCapacity) > 0 ? event.maxCapacity : 'Ilimitado'}
             </p>
-            <p className="text-xs text-gray-500 font-medium uppercase tracking-wide mt-0.5">Cupo titulares</p>
+            <p className="text-xs text-gray-500 font-medium break-words mt-0.5">Cupo titulares</p>
           </div>
         </div>
         <p className="text-[10px] text-gray-500">Inscritos y acreditados suman las fechas del evento.</p>

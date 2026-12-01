@@ -16,15 +16,13 @@ describe('Reportes: reconciliación de personas y cantidades', () => {
     (ParticipantAward.count as jest.Mock).mockResolvedValue(0);
     (sequelize.query as jest.Mock).mockResolvedValueOnce([]).mockResolvedValueOnce([{scheduleId:'s',count:4}]).mockResolvedValueOnce([]);
   });
-  test('reporte, timeline y dashboard incluyen al titular y sus cuatro cargas', async () => {
+  test('reporte y dashboard incluyen al titular y sus cuatro cargas', async () => {
     (Accreditation.findAll as jest.Mock)
       .mockResolvedValueOnce([{eventScheduleId:'s',total:1,participants:1,guests:0,numericGuests:4}])
-      .mockResolvedValueOnce([{checkInTime:hour,guestCount:4}])
       .mockResolvedValueOnce([{records:1,numericGuests:4}]);
     const report = await service.getEventReport('e');
     const dashboard = await service.getDashboardStats('e');
     expect(report.participantStats.totalAccredited).toBe(5);
-    expect(report.accreditationTimeline.reduce((n,r)=>n+r.count,0)).toBe(5);
     expect((dashboard as any).totalAccredited).toBe(5);
   });
   test('personas de hoy y monitor reciente incluyen las cantidades', async () => {

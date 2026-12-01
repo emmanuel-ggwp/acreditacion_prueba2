@@ -18,7 +18,7 @@ import { numericGuestsForDateSql } from '@/utils/adultCompanion';
  *   inyección de fórmulas CSV.
  */
 import { Op, fn, col, literal, Sequelize, QueryTypes } from 'sequelize';
-import { startOfHour, endOfHour, eachHourOfInterval, subMinutes } from 'date-fns';
+import { subMinutes } from 'date-fns';
 import { stringify } from 'csv-stringify/sync';
 import * as XLSX from 'xlsx';
 import { sequelize } from '@/lib/sequelize';
@@ -38,14 +38,12 @@ import {
 
 // ---- Formateo en zona horaria de Chile (America/Santiago) ----
 // IMPORTANTE: date-fns `format` usa la TZ del PROCESO (los droplets suelen correr en UTC),
-// lo que desfasaba 3-4h las fechas/horas de los reportes exportados y del timeline. Se
+// lo que desfasaba 3-4h las fechas/horas de los reportes exportados. Se
 // fuerza America/Santiago con Intl (independiente del reloj del servidor), igual que
 // src/utils/formatters.ts hace en el cliente. `clParts`/`clDayRange` viven en serverDate.
 const clDateTime = (d: Date) => { const t = clParts(d); return `${t.dd}/${t.MM}/${t.yyyy} ${t.HH}:${t.mm}`; };
 const clDate = (d: Date) => { const t = clParts(d); return `${t.dd}/${t.MM}/${t.yyyy}`; };
 const clTimeHms = (d: Date) => { const t = clParts(d); return `${t.HH}:${t.mm}:${t.ss}`; };
-// Clave de bucket por hora (en Santiago), formato 'yyyy-MM-dd HH:00' para el timeline.
-const clHourKey = (d: Date) => { const t = clParts(d); return `${t.yyyy}-${t.MM}-${t.dd} ${t.HH}:00`; };
 
 /**
  * Encapsula la generación de reportes, estadísticas y exportaciones CSV del evento.
@@ -95,11 +93,10 @@ export class ReportService {
    * invitados (con nombre y numéricos) y premios por horario, y agrega los totales
    * a nivel evento. Cuenta a las personas de forma coherente entre "registrados" y
    * "acreditados" (participantes + invitados con nombre + invitados numéricos) y
-   * calcula el `capacityUsedPercentage` solo sobre participantes. La línea de tiempo
-   * agrupa las acreditaciones por hora entre la primera y la última.
+   * calcula el `capacityUsedPercentage` solo sobre participantes.
    *
    * @param eventId - Identificador del evento a reportar.
-   * @returns Promesa que resuelve a `{ eventInfo, participantStats, scheduleStats, awardStats, accreditationTimeline }`. Si el evento no tiene horarios, devuelve las estadísticas en cero.
+   * @returns Promesa que resuelve a `{ eventInfo, participantStats, scheduleStats, awardStats }`. Si el evento no tiene horarios, devuelve las estadísticas en cero.
    * @throws {Error} `'Event not found'` si no existe un evento con ese `id`.
    */
   async getEventReport(eventId: string) {
@@ -127,7 +124,6 @@ export class ReportService {
             participantStats: { registered: 0, registeredGuests: 0, totalRegistered: 0, totalAccredited: 0, accredited: 0, accreditedGuests: 0, attendanceRate: 0 },
             scheduleStats: [],
             awardStats: { assigned: 0, delivered: 0, deliveryRate: 0, pending: 0 },
-            accreditationTimeline: []
         };
     }
 
@@ -255,6 +251,8 @@ export class ReportService {
         const capacity = s.maxCapacity ?? event.maxCapacity ?? 0;
 
         return {
+            id: s.id,
+            label: s.label,
             scheduleName: s.scheduleName,
             startDateTime: s.startDateTime,
             endDateTime: s.endDateTime,
@@ -296,36 +294,6 @@ export class ReportService {
       include: [{ model: Award, where: { eventId }, attributes: [] }]
     });
 
-    // 7. Timeline
-    const accreditations = await Accreditation.findAll({
-        attributes: ['checkInTime', 'guestCount'],
-        include: [{ model: EventSchedule, where: { eventId }, attributes: [] }],
-        order: [['checkInTime', 'ASC']],
-        raw: true
-    });
-
-    let accreditationTimeline: { hour: string, count: number }[] = [];
-    if (accreditations.length > 0) {
-        const firstTime = accreditations[0].checkInTime;
-        const lastTime = accreditations[accreditations.length - 1].checkInTime;
-        
-        const hourMap = new Map<string, number>();
-        
-        // Las horas se bucketean y etiquetan en Santiago (clHourKey), no en la TZ del
-        // servidor: así una acreditación cercana a medianoche cae en la hora/día correctos.
-        const interval = eachHourOfInterval({ start: startOfHour(firstTime), end: endOfHour(lastTime) });
-        interval.forEach(d => hourMap.set(clHourKey(d), 0));
-
-        accreditations.forEach((acc) => {
-            const key = clHourKey(acc.checkInTime);
-            if (hourMap.has(key)) {
-                hourMap.set(key, (hourMap.get(key) || 0) + 1 + Math.max(0, Number((acc as any).guestCount) || 0));
-            }
-        });
-
-        accreditationTimeline = Array.from(hourMap.entries()).map(([hour, count]) => ({ hour, count }));
-    }
-
     return {
       eventInfo: event,
       participantStats: {
@@ -347,7 +315,6 @@ export class ReportService {
         deliveryRate: awardsAssigned > 0 ? (awardsDeliveredTotal / awardsAssigned) * 100 : 0,
         pending: awardsAssigned - awardsDeliveredTotal,
       },
-      accreditationTimeline,
     };
   }
 

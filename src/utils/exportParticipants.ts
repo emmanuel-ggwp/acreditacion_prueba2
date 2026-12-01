@@ -55,10 +55,11 @@ export async function exportParticipantsToExcel(eventId: string, eventName: stri
     }
 
     // Un bloque de columnas por invitado (nombre · dieta · fecha), hasta maxGuests.
-    const guestCols: Record<string, string> = {};
+    const guestCols: Record<string, string | number> = {};
     for (let i = 0; i < maxGuests; i++) {
       const g = guests[i];
       guestCols[`Invitado ${i + 1}`] = g ? `${g.firstName} ${g.lastName || ''}`.trim() : '';
+      guestCols[`Edad invitado ${i + 1}`] = g?.age ?? '';
       guestCols[`Dieta invitado ${i + 1}`] = g ? dietaryLabel(g.dietaryPreference) : '';
       guestCols[`Fecha invitado ${i + 1}`] = g ? guestFechas(g, p) : '';
       guestCols[`Estado inscripción invitado ${i + 1}`] = g ? (guestRegistrationSchedules(g, p).length ? 'Inscrito' : 'Sin inscripción') : '';
@@ -111,6 +112,7 @@ export async function exportParticipantsToExcel(eventId: string, eventName: stri
         'Apellido invitado': g.lastName || '',
         'Tipo': guestTypeLabel(g.guestType),
         'RUT invitado': g.documentNumber || '',
+        'Edad': g.age ?? '',
         'Acreditado': g.isAccredited ? 'Sí' : 'No',
         'Hora de acreditación': fmtDateTime(g.accreditedAt),
         'Requerimiento alimentario': dietaryLabel(g.dietaryPreference),

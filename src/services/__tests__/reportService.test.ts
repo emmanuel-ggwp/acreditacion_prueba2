@@ -63,14 +63,13 @@ describe('ReportService', () => {
         },
         scheduleStats: [],
         awardStats: { assigned: 0, delivered: 0, deliveryRate: 0, pending: 0 },
-        accreditationTimeline: [],
       });
       // No debe seguir consultando cuando no hay fechas.
       expect(queryMock).not.toHaveBeenCalled();
       expect(ParticipantMock.count).not.toHaveBeenCalled();
     });
 
-    it('construye el reporte completo con estadísticas por fecha, evento y timeline', async () => {
+    it('construye el reporte completo con estadísticas por fecha y evento', async () => {
       const event = { id: eventId, name: 'Evento Uno', maxCapacity: 100 };
 
       const s1Start = new Date(2026, 8, 20, 9, 0);
@@ -84,16 +83,11 @@ describe('ReportService', () => {
       (EventMock.findByPk as jest.Mock).mockResolvedValue(event);
       (EventScheduleMock.findAll as jest.Mock).mockResolvedValue([s1, s2]);
 
-      // Accreditation.findAll: 1) conteos por fecha  2) timeline (checkInTime ordenado).
-      const acc1 = { checkInTime: new Date(2026, 8, 20, 10, 15) };
-      const acc2 = { checkInTime: new Date(2026, 8, 20, 10, 45) };
-      const acc3 = { checkInTime: new Date(2026, 8, 20, 11, 5) };
       (AccreditationMock.findAll as jest.Mock)
         .mockResolvedValueOnce([
           { eventScheduleId: 'sch-1', total: 10, participants: 8, guests: 2, numericGuests: 3 },
           { eventScheduleId: 'sch-2', total: 5, participants: 5, guests: 0, numericGuests: 0 },
-        ])
-        .mockResolvedValueOnce([acc1, acc2, acc3]);
+        ]);
 
       (ParticipantScheduleMock.findAll as jest.Mock).mockResolvedValue([
         { scheduleId: 'sch-1', count: 12 },
@@ -127,9 +121,11 @@ describe('ReportService', () => {
       expect(guestRegSql).not.toMatch(/SELECT\s+g\.schedule_id\s+AS\s+sid/i);
 
       expect(result.eventInfo).toBe(event);
+      expect(AccreditationMock.findAll).toHaveBeenCalledTimes(1);
 
       expect(result.scheduleStats).toEqual([
         {
+          id: 'sch-1',
           scheduleName: 'Mañana',
           startDateTime: s1Start,
           endDateTime: s1End,
@@ -146,6 +142,7 @@ describe('ReportService', () => {
           capacityUsedPercentage: 16,
         },
         {
+          id: 'sch-2',
           scheduleName: 'Tarde',
           startDateTime: s2Start,
           endDateTime: s2End,
@@ -182,9 +179,6 @@ describe('ReportService', () => {
         pending: 6,
       });
 
-      // Timeline: acc1+acc2 caen en la hora 10:00, acc3 en 11:00.
-      expect(result.accreditationTimeline).toHaveLength(2);
-      expect(result.accreditationTimeline.map((t) => t.count)).toEqual([2, 1]);
     });
 
     it('maneja fechas existentes pero sin datos (todo en cero)', async () => {
@@ -198,7 +192,7 @@ describe('ReportService', () => {
 
       (EventMock.findByPk as jest.Mock).mockResolvedValue(event);
       (EventScheduleMock.findAll as jest.Mock).mockResolvedValue([s1, s2]);
-      (AccreditationMock.findAll as jest.Mock).mockResolvedValue([]); // conteos y timeline vacíos
+      (AccreditationMock.findAll as jest.Mock).mockResolvedValue([]);
       (ParticipantScheduleMock.findAll as jest.Mock).mockResolvedValue([]);
       queryMock.mockResolvedValue([]); // las 3 consultas vacías
       (ParticipantMock.count as jest.Mock).mockResolvedValue(0);
@@ -209,6 +203,7 @@ describe('ReportService', () => {
 
       expect(result.scheduleStats).toEqual([
         {
+          id: 'sch-1',
           scheduleName: 'Única',
           startDateTime: s1.startDateTime,
           endDateTime: s1.endDateTime,
@@ -225,6 +220,7 @@ describe('ReportService', () => {
           capacityUsedPercentage: 0,
         },
         {
+          id: 'sch-2',
           scheduleName: 'Segunda',
           startDateTime: s2.startDateTime,
           endDateTime: s2.endDateTime,
@@ -251,7 +247,6 @@ describe('ReportService', () => {
         attendanceRate: 0,
       });
       expect(result.awardStats).toEqual({ assigned: 0, delivered: 0, deliveryRate: 0, pending: 0 });
-      expect(result.accreditationTimeline).toEqual([]);
     });
   });
 

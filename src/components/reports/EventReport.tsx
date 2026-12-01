@@ -2,10 +2,10 @@
 
 import React, { useEffect, useState } from 'react';
 import apiClient from '@/utils/apiClient';
-import { dietaryLabel, dietaryFull } from '@/utils/dietary';
+import EventReportBreakdowns from './EventReportBreakdowns';
 import { formatDateCL, formatTimeCL, formatDateTimeCL } from '@/utils/formatters';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts';
-import { Users, Award, CheckCircle, Download, Utensils, ChevronDown, CalendarDays } from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { Users, Award, CheckCircle, Download, CalendarDays, ClipboardList } from 'lucide-react';
 import { downloadEventAccreditedReport } from '@/utils/generateReport';
 import { showToast } from '@/components/ui/Toast';
 
@@ -26,6 +26,7 @@ interface ReportData {
     attendanceRate: number;
   };
   scheduleStats: {
+    id: string;
     scheduleName: string;
     startDateTime: string;
     endDateTime: string;
@@ -44,10 +45,6 @@ interface ReportData {
     delivered: number;
     deliveryRate: number;
   };
-  accreditationTimeline: {
-    hour: string;
-    count: number;
-  }[];
 }
 
 // Fechas en hora de Chile (es-CL + America/Santiago), no la del navegador.
@@ -55,11 +52,9 @@ const fmtDate = (d?: string | null) => (d ? formatDateCL(d, { weekday: 'short', 
 const fmtDateShort = (d?: string | null) => (d ? formatDateCL(d, { day: '2-digit', month: 'short' }) : '');
 const EventReport: React.FC<EventReportProps> = ({ eventId }) => {
   const [data, setData] = useState<ReportData | null>(null);
-  const [attendees, setAttendees] = useState<any[]>([]);
+  const [attendees, setAttendees] = useState<any[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // Restricción alimenticia desplegada (para mostrar quiénes la tienen).
-  const [openDiet, setOpenDiet] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [dietError, setDietError] = useState(false);
@@ -78,7 +73,8 @@ const EventReport: React.FC<EventReportProps> = ({ eventId }) => {
         if (lastDietRefresh === null || Date.now() - lastDietRefresh >= 60000) try {
           const att = await apiClient.get<any[]>(`/api/events/${eventId}/export`);
           if (active) {
-            setAttendees(Array.isArray(att) ? att : []);
+            if (!Array.isArray(att)) throw new Error();
+            setAttendees(att);
             lastDietRefresh = Date.now();
             setDietError(false);
           }
@@ -91,7 +87,7 @@ const EventReport: React.FC<EventReportProps> = ({ eventId }) => {
       }
     };
     setLoading(true);
-    setAttendees([]); setDietError(false);
+    setAttendees(null); setDietError(false);
     if (eventId) void fetchReport();
     const timer = setInterval(() => { if (eventId) void fetchReport(); }, 20000);
     return () => { active = false; clearInterval(timer); };
@@ -100,25 +96,6 @@ const EventReport: React.FC<EventReportProps> = ({ eventId }) => {
   if (loading) return <div className="p-8 text-center">Cargando reportes...</div>;
   if (error) return <div className="p-8 text-center text-red-500">{error}</div>;
   if (!data) return <div className="p-8 text-center">No hay datos disponibles</div>;
-
-  // Resumen de preferencias alimenticias (participantes + invitados), excluyendo "Ninguna".
-  // dietPeople guarda, por preferencia, quiénes la tienen (para desplegar al presionar).
-  const dietCounts: Record<string, number> = {};
-  const dietPeople: Record<string, { name: string; tipo: 'Participante' | 'Invitado'; pertenece?: string }[]> = {};
-  let dietTotal = 0;
-  for (const p of attendees) {
-    const add = (v: any, name: string, tipo: 'Participante' | 'Invitado', pertenece?: string) => {
-      if (v && v !== 'NONE') {
-        dietCounts[v] = (dietCounts[v] || 0) + 1;
-        (dietPeople[v] = dietPeople[v] || []).push({ name: name || '(sin nombre)', tipo, pertenece });
-        dietTotal++;
-      }
-    };
-    const pName = `${p?.firstName || ''} ${p?.lastName || ''}`.trim();
-    add(p?.dietaryPreference, pName, 'Participante');
-    for (const g of (p?.guests || [])) add(g?.dietaryPreference, `${g?.firstName || ''} ${g?.lastName || ''}`.trim(), 'Invitado', pName);
-  }
-  const dietEntries = Object.entries(dietCounts).sort((a, b) => b[1] - a[1]);
 
   // Datos para el gráfico por fecha: etiqueta con nombre + fecha, inscritos vs acreditados.
   const scheduleChart = data.scheduleStats.map((s) => ({
@@ -150,14 +127,29 @@ const EventReport: React.FC<EventReportProps> = ({ eventId }) => {
         </button>
       </div>
 
-      <p className="text-xs text-gray-500">Totales por fecha: si una persona asiste a dos fechas, cuenta dos asistencias. {lastUpdated ? `Actualizado: ${formatDateTimeCL(lastUpdated)}` : ''} · Actualización cada 20 segundos.</p>
+      <p className="text-xs text-gray-500">Inscritos y asistentes se suman por horario. Si una persona figura en dos horarios, cuenta una vez en cada uno. {lastUpdated ? `Actualizado: ${formatDateTimeCL(lastUpdated)}` : ''} · Actualización cada 20 segundos.</p>
 
       {/* Key Metrics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+          <div className="flex justify-between items-start gap-2">
+            <div>
+              <p className="text-sm font-medium text-gray-500">Precargados</p>
+              <p className="text-3xl font-bold text-gray-900 mt-2">
+                {attendees?.filter(p => !p.schedules?.length).length ?? '—'}
+              </p>
+              <p className="text-xs text-gray-500 mt-1">Titulares del padrón sin horario inscrito</p>
+            </div>
+            <div className="p-2 bg-slate-100 rounded-lg">
+              <ClipboardList className="w-6 h-6 text-slate-600" />
+            </div>
+          </div>
+        </div>
+
         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-sm font-medium text-gray-500">Total registrados</p>
+              <p className="text-sm font-medium text-gray-500">Inscritos</p>
               <h3 className="text-3xl font-bold text-gray-900 mt-2">{data.participantStats.totalRegistered}</h3>
               <p className="text-xs text-gray-500 mt-1">
                 {data.participantStats.registered} Participantes, {data.participantStats.registeredGuests} Invitados
@@ -172,7 +164,7 @@ const EventReport: React.FC<EventReportProps> = ({ eventId }) => {
         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
           <div className="flex justify-between items-start">
             <div>
-              <p className="text-sm font-medium text-gray-500">Total acreditados</p>
+              <p className="text-sm font-medium text-gray-500">Asistentes</p>
               <h3 className="text-3xl font-bold text-gray-900 mt-2">{data.participantStats.totalAccredited}</h3>
               <p className="text-xs text-gray-500 mt-1">
                 {data.participantStats.accredited} Participantes, {data.participantStats.accreditedGuests} Invitados
@@ -227,111 +219,38 @@ const EventReport: React.FC<EventReportProps> = ({ eventId }) => {
         )}
       </div>
 
-      {/* Preferencias alimenticias */}
-      <p className="text-xs text-gray-500">Las preferencias alimenticias se consultan al abrir y se actualizan cada minuto.</p>
-      {dietError && <p role="alert" className="text-sm text-amber-700">No se pudieron actualizar las preferencias alimenticias. Se conserva la última consulta y se reintentará automáticamente.</p>}
+      {dietError && <p role="alert" className="text-sm text-amber-700">No se pudieron actualizar los desgloses. Se reintentará automáticamente.</p>}
+      {attendees !== null && (
+        <EventReportBreakdowns
+          key={eventId}
+          attendees={attendees}
+          config={data.eventInfo.registrationConfig}
+          schedules={data.scheduleStats}
+        />
+      )}
+
+      {/* Asistencia por fecha: inscritos vs acreditados */}
       <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-        <div className="flex items-center gap-2 mb-4">
-          <div className="p-2 bg-emerald-50 rounded-lg"><Utensils className="w-5 h-5 text-emerald-600" /></div>
-          <h3 className="text-lg font-semibold text-gray-800">Preferencias alimenticias</h3>
-          <span className="text-sm text-gray-400">({dietTotal} con preferencia)</span>
-          {dietEntries.length > 0 && <span className="text-xs text-gray-400 ml-auto hidden sm:inline">Presiona una para ver quiénes</span>}
-        </div>
-        {dietEntries.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-start">
-            {dietEntries.map(([k, n]) => {
-              const isOpen = openDiet === k;
-              return (
-                <div key={k} className={`bg-emerald-50/60 border rounded-lg overflow-hidden ${isOpen ? 'border-emerald-300 ring-1 ring-emerald-200' : 'border-emerald-100'}`}>
-                  <button
-                    type="button"
-                    onClick={() => setOpenDiet(isOpen ? null : k)}
-                    aria-expanded={isOpen}
-                    className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-emerald-50 transition-colors"
-                  >
-                    <span className="text-sm text-gray-700 truncate">{dietaryLabel(k)}</span>
-                    <span className="flex items-center gap-1 shrink-0">
-                      <span className="text-sm font-bold text-emerald-700 tabular-nums">{n}</span>
-                      <ChevronDown className={`w-4 h-4 text-emerald-600 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                    </span>
-                  </button>
-                  {isOpen && (
-                    <ul className="border-t border-emerald-100 max-h-44 overflow-auto px-3 py-2 space-y-1 bg-white/70">
-                      {(dietPeople[k] || []).map((per, i) => (
-                        <li key={i} className="flex items-center justify-between gap-2 text-xs">
-                          <span className="text-gray-700 truncate">{per.name}</span>
-                          <span className="text-[10px] text-gray-400 whitespace-nowrap shrink-0">
-                            {per.tipo === 'Invitado' ? `Inv. · ${per.pertenece}` : 'Particip.'}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="text-sm text-gray-500">Nadie registró una preferencia alimenticia especial{attendees.length ? '.' : ' (o aún no hay asistentes).'}</p>
-        )}
-      </div>
-
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Accreditation Timeline */}
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-          <h3 className="text-lg font-semibold text-gray-800 mb-4">Línea de tiempo de acreditaciones</h3>
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data.accreditationTimeline}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis 
-                    dataKey="hour" 
-                    tickFormatter={(value) => value.split(' ')[1]} 
-                    stroke="#9CA3AF"
-                    fontSize={12}
-                />
-                <YAxis stroke="#9CA3AF" fontSize={12} />
-                <Tooltip 
-                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)' }}
-                />
-                <Line 
-                    type="monotone" 
-                    dataKey="count" 
-                    stroke="#4F46E5" 
-                    strokeWidth={3} 
-                    dot={{ r: 4, fill: '#4F46E5', strokeWidth: 2, stroke: '#fff' }}
-                    activeDot={{ r: 6 }}
-                    name="Acreditaciones"
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Asistencia por fecha: inscritos vs acreditados */}
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-          <h3 className="text-lg font-semibold text-gray-800 mb-4">Asistencia por fecha</h3>
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={scheduleChart} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} />
-                <XAxis type="number" stroke="#9CA3AF" fontSize={12} allowDecimals={false} />
-                <YAxis
-                    dataKey="label"
-                    type="category"
-                    width={130}
-                    stroke="#9CA3AF"
-                    fontSize={11}
-                    tickFormatter={(value) => value.length > 22 ? `${value.substring(0, 22)}…` : value}
-                />
-                <Tooltip cursor={{ fill: '#F3F4F6' }} />
-                <Legend />
-                <Bar dataKey="Inscritos" fill="#E5E7EB" radius={[0, 4, 4, 0]} barSize={16} />
-                <Bar dataKey="Acreditados" fill="#4F46E5" radius={[0, 4, 4, 0]} barSize={16} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+        <h3 className="text-lg font-semibold text-gray-800 mb-4">Asistencia por fecha</h3>
+        <div className="h-80">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={scheduleChart} layout="vertical">
+              <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} />
+              <XAxis type="number" stroke="#9CA3AF" fontSize={12} allowDecimals={false} />
+              <YAxis
+                  dataKey="label"
+                  type="category"
+                  width={130}
+                  stroke="#9CA3AF"
+                  fontSize={11}
+                  tickFormatter={(value) => value.length > 22 ? `${value.substring(0, 22)}…` : value}
+              />
+              <Tooltip cursor={{ fill: '#F3F4F6' }} />
+              <Legend />
+              <Bar dataKey="Inscritos" fill="#E5E7EB" radius={[0, 4, 4, 0]} barSize={16} />
+              <Bar dataKey="Acreditados" fill="#4F46E5" radius={[0, 4, 4, 0]} barSize={16} />
+            </BarChart>
+          </ResponsiveContainer>
         </div>
       </div>
 
