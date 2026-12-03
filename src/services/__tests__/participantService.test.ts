@@ -998,6 +998,11 @@ describe('ParticipantService', () => {
 
       const result = await service.searchParticipants(EVENT_ID, 'Juan', SCHEDULE_ID_1);
 
+      expect(ParticipantMock.findAll).toHaveBeenCalledWith(expect.objectContaining({
+        include: expect.arrayContaining([expect.objectContaining({
+          as: 'schedules', required: true, where: { eventId: EVENT_ID },
+        })]),
+      }));
       expect(result[0].guests.map((g: any) => g.id)).toEqual(['g1', 'g2']);
     });
   });

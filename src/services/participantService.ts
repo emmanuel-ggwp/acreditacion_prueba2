@@ -1181,7 +1181,12 @@ export class ParticipantService {
         // Invitados + las fechas a las que están ligados (para filtrar por la fecha del check-in).
         { model: Guest, as: 'guests', include: [{ model: EventSchedule, as: 'schedules', through: { attributes: [] }, attributes: ['id'] }] },
         // Fechas en que el participante se inscribió (para avisar si acredita en otra fecha).
-        { model: EventSchedule, as: 'schedules', through: { attributes: [] } },
+        {
+          model: EventSchedule,
+          as: 'schedules',
+          through: { attributes: [] },
+          ...(scheduleId ? { required: true, where: { eventId } } : {}),
+        },
       ],
       limit: 25,
     });

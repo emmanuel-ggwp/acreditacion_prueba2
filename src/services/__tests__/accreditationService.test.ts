@@ -3,7 +3,6 @@ import { AccreditationService } from '../accreditationService';
 import { sequelize } from '@/lib/sequelize';
 import Accreditation from '@/models/Accreditation';
 import Participant from '@/models/Participant';
-import ParticipantSchedule from '@/models/ParticipantSchedule';
 import { CENTINELA_EVENT_ID } from '@/utils/centinelaCompanion';
 import Guest from '@/models/Guest';
 import GuestSchedule from '@/models/GuestSchedule';
@@ -26,6 +25,7 @@ describe('AccreditationService', () => {
   beforeEach(() => {
     accreditationService = new AccreditationService();
     jest.clearAllMocks();
+    jest.mocked(Participant.findOne).mockResolvedValue({ id: 'inscrito' } as Participant);
 
     // Mock de sequelize.transaction que soporta las 3 firmas que usa el servicio:
     //   transaction()                 -> devuelve la tx (commit/rollback manuales)
@@ -52,7 +52,7 @@ describe('AccreditationService', () => {
     });
   });
 
-  describe('Navidad Centinela', () => {
+  describe('Inscripción para acreditar titulares', () => {
     beforeEach(() => {
       jest.mocked(EventSchedule.findByPk).mockResolvedValue({
         id: 'horario', eventId: CENTINELA_EVENT_ID, isActive: true,
@@ -60,31 +60,19 @@ describe('AccreditationService', () => {
       jest.mocked(Event.findByPk).mockResolvedValue({ isActive: true } as Event);
     });
 
-    it('rechaza titulares sin inscripción en el horario elegido', async () => {
+    it('rechaza titulares sin inscripción en el evento', async () => {
       jest.mocked(Participant.findByPk).mockResolvedValue({
         id: 'titular', eventId: CENTINELA_EVENT_ID,
       } as Participant);
-      jest.mocked(ParticipantSchedule.count).mockResolvedValueOnce(0 as never);
+      jest.mocked(Participant.findOne).mockResolvedValueOnce(null);
       await expect(accreditationService.accreditParticipant('titular', 'horario', 'operador'))
-        .rejects.toThrow('Este participante no está inscrito en este horario.');
-      expect(ParticipantSchedule.count).toHaveBeenCalledWith(expect.objectContaining({
-        where: { participantId: 'titular', scheduleId: 'horario' },
+        .rejects.toThrow('Este participante no está inscrito en el evento.');
+      expect(Participant.findOne).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: 'titular', eventId: CENTINELA_EVENT_ID },
       }));
       expect(Accreditation.create).not.toHaveBeenCalled();
     });
 
-    it('rechaza invitados sin inscripción en el horario elegido', async () => {
-      jest.mocked(Guest.findByPk).mockResolvedValue({
-        id: 'invitado', participant: { eventId: CENTINELA_EVENT_ID },
-      } as unknown as Guest);
-      jest.mocked(GuestSchedule.count).mockResolvedValueOnce(0 as never);
-      await expect(accreditationService.accreditGuest('invitado', 'horario', 'operador'))
-        .rejects.toThrow('Este invitado no está inscrito en este horario.');
-      expect(GuestSchedule.count).toHaveBeenCalledWith(expect.objectContaining({
-        where: { guestId: 'invitado', scheduleId: 'horario' },
-      }));
-      expect(Accreditation.create).not.toHaveBeenCalled();
-    });
   });
 
   describe('accreditParticipant', () => {
@@ -98,7 +86,14 @@ describe('AccreditationService', () => {
     const mockParticipant = { id: participantId, eventId };
     const mockAccreditation = { id: 'accred-1', participantId, eventScheduleId };
 
-    it('should accredit a participant successfully', async () => {
+    it('acredita al titular inscrito en otra fecha del mismo evento', async () => {
+      const inscripcion = { id: 'otra-fecha', eventId };
+      (ParticipantMock.findOne as jest.Mock).mockImplementationOnce(async ({ include }) => {
+        const horarios = include.find((rel: any) => rel.as === 'schedules');
+        expect(horarios.required).toBe(true);
+        expect(horarios.where).toEqual({ eventId });
+        return inscripcion.eventId === horarios.where.eventId ? mockParticipant : null;
+      });
       (EventScheduleMock.findByPk as jest.Mock).mockResolvedValue(mockSchedule);
       (EventMock.findByPk as jest.Mock).mockResolvedValue(mockEvent);
       (ParticipantMock.findByPk as jest.Mock).mockResolvedValue(mockParticipant);
