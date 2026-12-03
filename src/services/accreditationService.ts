@@ -15,6 +15,7 @@ import Participant from '@/models/Participant';
 import Guest from '@/models/Guest';
 import GuestSchedule from '@/models/GuestSchedule';
 import ParticipantSchedule from '@/models/ParticipantSchedule';
+import { CENTINELA_EVENT_ID } from '@/utils/centinelaCompanion';
 import EventSchedule from '@/models/EventSchedule';
 import Event from '@/models/Event';
 import { bulkAccreditationSchema } from '@/utils/validators/accreditationSchemas';
@@ -85,6 +86,7 @@ export class AccreditationService {
     }
 
     // Validate that the person belongs to the event
+    const requiresRegistration = schedule.eventId === CENTINELA_EVENT_ID;
     let person;
     let sourceScheduleIds: string[] = [];
     if (participantId) {
@@ -92,18 +94,28 @@ export class AccreditationService {
         if (!person || person.eventId !== schedule.eventId) {
             throw new Error('Participant not found or does not belong to this event.');
         }
+        if (requiresRegistration && !(await ParticipantSchedule.count({
+            where: { participantId, scheduleId: eventScheduleId }, transaction,
+        }))) {
+            throw new Error('Este participante no está inscrito en este horario.');
+        }
     } else if (guestId) {
         person = await Guest.findByPk(guestId, { include: [{ model: Participant, as: 'participant' }], transaction });
         const guestParticipant = (person as any)?.participant;
         if (!person || guestParticipant?.eventId !== schedule.eventId) {
             throw new Error('Guest not found or does not belong to this event.');
         }
+        if (requiresRegistration && !(await GuestSchedule.count({
+            where: { guestId, scheduleId: eventScheduleId }, transaction,
+        }))) {
+            throw new Error('Este invitado no está inscrito en este horario.');
+        }
         // Invitados POR FECHA: si el invitado está ligado a fechas concretas (GuestSchedule),
         // normalmente se acredita en una de ESAS fechas; se permite llegar con el titular en otra fecha no inscrita. Fallback seguro: un invitado SIN
         // ninguna fecha ligada (cargas antiguas, agregadas por admin) se acredita en cualquier
         // fecha, como antes. Así el check-in respeta "invitados distintos por fecha" sin
         // bloquear datos previos a la funcionalidad.
-        const totalLinks = await GuestSchedule.count({ where: { guestId }, transaction });
+        const totalLinks = requiresRegistration ? 0 : await GuestSchedule.count({ where: { guestId }, transaction });
         if (totalLinks > 0) {
             const forThisDate = await GuestSchedule.count({ where: { guestId, scheduleId: eventScheduleId }, transaction });
             if (!forThisDate) {

@@ -3,6 +3,8 @@ import { AccreditationService } from '../accreditationService';
 import { sequelize } from '@/lib/sequelize';
 import Accreditation from '@/models/Accreditation';
 import Participant from '@/models/Participant';
+import ParticipantSchedule from '@/models/ParticipantSchedule';
+import { CENTINELA_EVENT_ID } from '@/utils/centinelaCompanion';
 import Guest from '@/models/Guest';
 import GuestSchedule from '@/models/GuestSchedule';
 import EventSchedule from '@/models/EventSchedule';
@@ -47,6 +49,41 @@ describe('AccreditationService', () => {
         return cb(parent);
       }
       return t;
+    });
+  });
+
+  describe('Navidad Centinela', () => {
+    beforeEach(() => {
+      jest.mocked(EventSchedule.findByPk).mockResolvedValue({
+        id: 'horario', eventId: CENTINELA_EVENT_ID, isActive: true,
+      } as EventSchedule);
+      jest.mocked(Event.findByPk).mockResolvedValue({ isActive: true } as Event);
+    });
+
+    it('rechaza titulares sin inscripción en el horario elegido', async () => {
+      jest.mocked(Participant.findByPk).mockResolvedValue({
+        id: 'titular', eventId: CENTINELA_EVENT_ID,
+      } as Participant);
+      jest.mocked(ParticipantSchedule.count).mockResolvedValueOnce(0 as never);
+      await expect(accreditationService.accreditParticipant('titular', 'horario', 'operador'))
+        .rejects.toThrow('Este participante no está inscrito en este horario.');
+      expect(ParticipantSchedule.count).toHaveBeenCalledWith(expect.objectContaining({
+        where: { participantId: 'titular', scheduleId: 'horario' },
+      }));
+      expect(Accreditation.create).not.toHaveBeenCalled();
+    });
+
+    it('rechaza invitados sin inscripción en el horario elegido', async () => {
+      jest.mocked(Guest.findByPk).mockResolvedValue({
+        id: 'invitado', participant: { eventId: CENTINELA_EVENT_ID },
+      } as unknown as Guest);
+      jest.mocked(GuestSchedule.count).mockResolvedValueOnce(0 as never);
+      await expect(accreditationService.accreditGuest('invitado', 'horario', 'operador'))
+        .rejects.toThrow('Este invitado no está inscrito en este horario.');
+      expect(GuestSchedule.count).toHaveBeenCalledWith(expect.objectContaining({
+        where: { guestId: 'invitado', scheduleId: 'horario' },
+      }));
+      expect(Accreditation.create).not.toHaveBeenCalled();
     });
   });
 
