@@ -24,6 +24,14 @@ export class TicketService {
   }
 
   async deliver(participantId: string, scheduleId: string, quantity: number, userId: string) {
+    return this.saveDelivery(participantId, scheduleId, quantity, userId);
+  }
+
+  async updateQuantity(participantId: string, scheduleId: string, quantity: number, userId: string, previousQuantity: number) {
+    return this.saveDelivery(participantId, scheduleId, quantity, userId, previousQuantity);
+  }
+
+  private async saveDelivery(participantId: string, scheduleId: string, quantity: number, userId: string, previousQuantity?: number) {
     if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10000) {
       throw new TicketError('La cantidad de tickets debe ser un entero positivo de hasta 10000.');
     }
@@ -40,18 +48,35 @@ export class TicketService {
         throw new TicketError('El participante no pertenece al evento de esta fecha.', 404);
       }
       const existing = await TicketDelivery.findOne({ where: { participantId }, transaction });
-      if (existing) throw new TicketError('Este participante ya recibió sus tickets en este evento.', 409);
+      if (previousQuantity === undefined && existing) {
+        throw new TicketError('Este participante ya recibió sus tickets en este evento.', 409);
+      }
+      if (previousQuantity !== undefined && !existing) {
+        throw new TicketError('No hay una entrega registrada para editar.', 404);
+      }
+      if (existing && existing.quantity !== previousQuantity) {
+        throw new TicketError('La cantidad cambió en otro puesto. Revisa la entrega e inténtalo de nuevo.', 409);
+      }
       const max = getTicketLimit(event.registrationConfig);
       if (!max) throw new TicketError('La entrega de tickets no está habilitada en este evento.');
       if (quantity > max) throw new TicketError(`El máximo por participante es ${max} tickets.`);
       const accreditation = await Accreditation.findOne({ where: { participantId, eventScheduleId: scheduleId }, transaction });
       if (!accreditation) throw new TicketError('Primero debes acreditar al participante en esta fecha.');
-      const delivery = await TicketDelivery.create({ participantId, scheduleId, quantity, deliveredBy: userId, deliveredAt: new Date() }, { transaction });
+      const delivery = existing
+        ? await existing.update({ quantity }, { transaction })
+        : await TicketDelivery.create({ participantId, scheduleId, quantity, deliveredBy: userId, deliveredAt: new Date() }, { transaction });
       return { delivery, eventId: event.id, name: `${participant.firstName} ${participant.lastName}`.trim() };
     });
     await auditLogService.log({
-      userId, action: 'CREATE', entity: 'TicketDelivery', entityId: result.delivery.id, eventId: result.eventId,
-      details: { name: result.name, summary: `${quantity} ticket(s) entregados`, participantId, scheduleId, quantity },
+      userId, action: previousQuantity === undefined ? 'CREATE' : 'UPDATE',
+      entity: 'TicketDelivery', entityId: result.delivery.id, eventId: result.eventId,
+      details: {
+        name: result.name,
+        summary: previousQuantity === undefined
+          ? `${quantity} ticket(s) entregados`
+          : `Cantidad corregida de ${previousQuantity} a ${quantity} ticket(s)`,
+        participantId, scheduleId, quantity, previousQuantity,
+      },
     });
     return result.delivery;
   }

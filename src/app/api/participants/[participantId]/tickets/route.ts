@@ -26,6 +26,16 @@ export const GET = withAuth(async (req: AuthenticatedRequest, context: Context) 
   } catch (error) { return failure(error); }
 }, roles);
 
+const correction = submission.extend({ previousQuantity: z.number().int().min(1).max(10000) });
+
+export const PATCH = withAuth(async (req: AuthenticatedRequest, context: Context) => {
+  try {
+    const { participantId } = await context.params;
+    const { scheduleId, quantity, previousQuantity } = correction.parse({ ...await req.json(), participantId });
+    return NextResponse.json(await ticketService.updateQuantity(participantId, scheduleId, quantity, req.user.id, previousQuantity));
+  } catch (error) { return failure(error); }
+}, roles);
+
 export const POST = withAuth(async (req: AuthenticatedRequest, context: Context) => {
   try {
     const { participantId } = await context.params;

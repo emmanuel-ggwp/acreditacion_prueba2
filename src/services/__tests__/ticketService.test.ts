@@ -40,6 +40,22 @@ describe('TicketService', () => {
     expect(TicketDelivery.create).not.toHaveBeenCalled();
   });
 
+  it('corrige la cantidad en la entrega existente y registra quién hizo el cambio', async () => {
+    const update = jest.fn().mockResolvedValue({ id: 't1', quantity: 5 });
+    (TicketDelivery.findOne as jest.Mock).mockResolvedValue({ id: 't1', quantity: 3, update });
+    await expect(service.updateQuantity('p1', 's1', 5, 'u2', 3)).resolves.toMatchObject({ id: 't1', quantity: 5 });
+    expect(update).toHaveBeenCalledWith({ quantity: 5 }, { transaction: tx });
+    expect(TicketDelivery.create).not.toHaveBeenCalled();
+    expect(AuditLog.create).toHaveBeenCalledWith(expect.objectContaining({ action: 'UPDATE', userId: 'u2' }));
+  });
+
+  it('rechaza una corrección si cambió la cantidad desde que se abrió la ficha', async () => {
+    const update = jest.fn();
+    (TicketDelivery.findOne as jest.Mock).mockResolvedValue({ id: 't1', quantity: 4, update });
+    await expect(service.updateQuantity('p1', 's1', 5, 'u2', 3)).rejects.toMatchObject({ statusCode: 409 });
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it.each([null, {}, { tickets: { maxPerParticipant: 0 } }])('no habilita eventos existentes sin tope positivo: %s', async (registrationConfig) => {
     (Event.findByPk as jest.Mock).mockResolvedValue({ ...event, registrationConfig });
     await expect(service.deliver('p1', 's1', 1, 'u1')).rejects.toThrow('no está habilitada');
